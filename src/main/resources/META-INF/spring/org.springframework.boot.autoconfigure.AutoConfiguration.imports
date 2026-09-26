@@ -1,0 +1,5 @@
+nl.uwv.cnl.shared.config.ApmConfig
+nl.uwv.cnl.shared.config.HibernateEventListenerConfiguration
+nl.uwv.cnl.shared.util.observability.OpenTelemetryDataSourceWrapperConfig
+nl.uwv.cnl.shared.util.observability.InstallOpenTelemetryAppender
+nl.uwv.cnl.shared.util.observability.OpenTelemetryTracingAspect
