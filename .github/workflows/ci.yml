@@ -21,4 +21,5 @@ jobs:
 
       - name: Build and Verify with Maven
         run: |
-          mvn --batch-mode verify
+          chmod +x mvnw
+          ./mvnw --batch-mode verify
