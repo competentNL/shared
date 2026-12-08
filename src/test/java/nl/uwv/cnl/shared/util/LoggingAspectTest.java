@@ -63,11 +63,49 @@ class LoggingAspectTest {
         // matches wildcard simple name suffix (*AspectTest)
         assertTrue(aspect.isLoggingEnabledFor(LoggingAspectTest.class));
         
-        // matches package wildcard (nl.uwv.cnl.cms.util.*)
+        // matches package wildcard (nl.uwv.cnl.shared.util.*)
         assertTrue(aspect.isLoggingEnabledFor(LoggingAspect.class));
         
         // does not match because String is in java.lang
         assertFalse(aspect.isLoggingEnabledFor(String.class));
+    }
+
+    @Test
+    void testIsLoggingEnabledFor_whenInnerClassWildcardConfigured() {
+        LoggingAspect.MethodCallLoggingAspect aspect = new LoggingAspect.MethodCallLoggingAspect(
+                0, Collections.singletonList("*$ClassWithLogging"));
+        aspect.init();
+
+        assertTrue(aspect.isLoggingEnabledFor(ClassWithLogging.class));
+        assertFalse(aspect.isLoggingEnabledFor(ClassWithoutLoggingByDefault.class));
+    }
+
+    @Test
+    void testMethodCallLoggingAspectDefaultSizeOmitsResult() {
+        Logger logger = (Logger) LoggerFactory.getLogger(LoggingAspect.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            LoggingAspect.MethodCallLoggingAspect aspect = new LoggingAspect.MethodCallLoggingAspect();
+            aspect.init();
+
+            ClassWithLogging target = new ClassWithLogging();
+            AspectJProxyFactory factory = new AspectJProxyFactory(target);
+            factory.addAspect(aspect);
+            ClassWithLogging proxy = factory.getProxy();
+
+            proxy.defaultLoggedMethod();
+
+            assertTrue(listAppender.list.stream()
+                    .anyMatch(event -> event.getFormattedMessage().contains("defaultLoggedMethod()")
+                            && event.getFormattedMessage().contains(" - took ")));
+            assertFalse(listAppender.list.stream()
+                    .anyMatch(event -> event.getFormattedMessage().contains("result:")));
+        } finally {
+            logger.detachAppender(listAppender);
+        }
     }
 
     @Test

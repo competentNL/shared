@@ -8,21 +8,19 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.event.Level;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.core.type.AnnotatedTypeMetadata;
-import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 /**
  * This class acts as a container for our logging aspect components.
@@ -80,20 +78,25 @@ public class LoggingAspect {
     }
 
     /**
-     * This aspect handles logging for methods or classes explicitly annotated with @LogMethodCall.
+     * This aspect handles logging for methods or classes explicitly annotated with {@link LogMethodCall}.
      */
     @Aspect
-    @Component
-    @Conditional(MultiplePropertyCondition.class)
     public static class MethodCallLoggingAspect extends BaseLoggingAspect {
 
-        @Value("${cnl.aop.logging.size}")
-        private int size;
+        private int size = 0;
 
-        @Value("${cnl.aop.logging.classes:}")
-        private List<String> classes;
+        private List<String> classes = Collections.emptyList();
 
-        private Set<String> allowedClassesSet;
+        private Set<String> exactAllowedClasses = Collections.emptySet();
+        private List<Pattern> wildcardAllowedPatterns = Collections.emptyList();
+
+        public MethodCallLoggingAspect() {
+        }
+
+        public MethodCallLoggingAspect(int size, List<String> classes) {
+            this.size = size;
+            this.classes = classes != null ? classes : Collections.emptyList();
+        }
 
         @PostConstruct
         void init() {
@@ -101,17 +104,47 @@ public class LoggingAspect {
             if (!log.isInfoEnabled()) {
                 log.warn("MethodCallLoggingAspect activated, but no logging visible due to wrong logging configuration.");
             }
+            Set<String> exact = new HashSet<>();
+            List<Pattern> patterns = new ArrayList<>();
             if (classes != null) {
-                allowedClassesSet = classes.stream()
-                        .map(String::trim)
-                        .filter(s -> !s.isEmpty())
-                        .collect(Collectors.toSet());
-            } else {
-                allowedClassesSet = Collections.emptySet();
+                for (String raw : classes) {
+                    if (raw == null) {
+                        continue;
+                    }
+                    String trimmed = raw.trim();
+                    if (trimmed.isEmpty()) {
+                        continue;
+                    }
+                    if (trimmed.contains("*")) {
+                        patterns.add(compileWildcardPattern(trimmed));
+                    } else {
+                        exact.add(trimmed);
+                    }
+                }
             }
+            exactAllowedClasses = exact;
+            wildcardAllowedPatterns = patterns;
         }
 
-        @Around("@within(LogMethodCall) || @annotation(LogMethodCall)")
+        private static Pattern compileWildcardPattern(String wildcard) {
+            StringBuilder regex = new StringBuilder("^");
+            int start = 0;
+            int idx;
+            while ((idx = wildcard.indexOf('*', start)) != -1) {
+                if (idx > start) {
+                    regex.append(Pattern.quote(wildcard.substring(start, idx)));
+                }
+                regex.append(".*");
+                start = idx + 1;
+            }
+            if (start < wildcard.length()) {
+                regex.append(Pattern.quote(wildcard.substring(start)));
+            }
+            regex.append('$');
+            return Pattern.compile(regex.toString());
+        }
+
+        @Around("@within(nl.uwv.cnl.shared.util.LogMethodCall) || @annotation(nl.uwv.cnl.shared.util.LogMethodCall)")
         public Object logMethodCall(ProceedingJoinPoint joinPoint) throws Throwable {
             org.aspectj.lang.reflect.MethodSignature signature = (org.aspectj.lang.reflect.MethodSignature) joinPoint.getSignature();
             java.lang.reflect.Method method = signature.getMethod();
@@ -154,20 +187,17 @@ public class LoggingAspect {
         }
 
         boolean isLoggingEnabledFor(Class<?> declaringType) {
-            if (CollectionUtils.isEmpty(allowedClassesSet)) {
+            if (CollectionUtils.isEmpty(exactAllowedClasses) && CollectionUtils.isEmpty(wildcardAllowedPatterns)) {
                 return true;
             }
             String fqdn = declaringType.getName();
             String simpleName = declaringType.getSimpleName();
 
-            for (String pattern : allowedClassesSet) {
-                if (pattern.contains("*")) {
-                    // Convert simple wildcard (e.g., "nl.uwv.cnl..*") into a regex representation
-                    String regex = pattern.replace(".", "\\.").replace("*", ".*");
-                    if (fqdn.matches(regex) || simpleName.matches(regex)) {
-                        return true;
-                    }
-                } else if (pattern.equals(fqdn) || pattern.equals(simpleName)) {
+            if (exactAllowedClasses.contains(fqdn) || exactAllowedClasses.contains(simpleName)) {
+                return true;
+            }
+            for (Pattern pattern : wildcardAllowedPatterns) {
+                if (pattern.matcher(fqdn).matches() || pattern.matcher(simpleName).matches()) {
                     return true;
                 }
             }
@@ -176,16 +206,20 @@ public class LoggingAspect {
     }
 
     /**
-     * This aspect handles logging for ALL public methods within the application's packages.
+     * This aspect handles logging for ALL public methods within {@code nl.uwv.cnl} application packages
+     * (excluding {@code nl.uwv.cnl.shared}).
      */
     @Aspect
-    @Component
-    @ConditionalOnProperty(prefix = "cnl.aop.logging", name = "enabled", havingValue = "true")
-    @ConditionalOnProperty(prefix = "cnl.aop.logging", name = "all", havingValue = "true")
     public static class AllPublicMethodsLoggingAspect extends BaseLoggingAspect {
 
-        @Value("${cnl.aop.logging.size}")
-        private int size;
+        private int size = 0;
+
+        public AllPublicMethodsLoggingAspect() {
+        }
+
+        public AllPublicMethodsLoggingAspect(int size) {
+            this.size = size;
+        }
 
         @PostConstruct
         void init() {
@@ -195,13 +229,13 @@ public class LoggingAspect {
             }
         }
 
-        @Around("execution(public * nl.uwv.cnl..*(..))")
+        @Around("execution(public * nl.uwv.cnl..*(..)) && !within(nl.uwv.cnl.shared..*)")
         public Object logAllPublicMethods(ProceedingJoinPoint joinPoint) throws Throwable {
             return logCall(joinPoint, size, Level.DEBUG);
         }
     }
 
-    static class MultiplePropertyCondition implements Condition {
+    public static class MultiplePropertyCondition implements Condition {
         @Override
         public boolean matches(ConditionContext context, @NonNull AnnotatedTypeMetadata metadata) {
             String enabled = context.getEnvironment().getProperty("cnl.aop.logging.enabled");

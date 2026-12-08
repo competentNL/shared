@@ -7,36 +7,28 @@ import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Scope;
 import lombok.extern.slf4j.Slf4j;
-import nl.uwv.cnl.shared.util.Profiles;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
 import org.aspectj.lang.reflect.MethodSignature;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
 
 @Aspect
-@Profile(Profiles.OBSERVABILITY + " & " + Profiles.PERFORMANCE)
-@Component
 @Slf4j
-@Lazy(false)
 public class OpenTelemetryTracingAspect {
 
     private final Tracer tracer;
 
-    public OpenTelemetryTracingAspect(
-            OpenTelemetry openTelemetry,
-            @Value("${spring.application.name:cms}") String applicationName) {
-        this.tracer = openTelemetry.getTracer(applicationName);
-        log.info("OpenTelemetryTracingAspect installed for application '{}'", applicationName);
+    public OpenTelemetryTracingAspect(OpenTelemetry openTelemetry, String applicationName) {
+        String effectiveName = (applicationName == null || applicationName.isBlank()) ? "application" : applicationName;
+        this.tracer = openTelemetry.getTracer(effectiveName);
+        log.info("OpenTelemetryTracingAspect installed for application '{}'", effectiveName);
     }
 
-    // Target packages starting with nl, excluding observability infrastructure
-    @Pointcut("within(nl..*) && !within(nl.uwv.cnl.shared.util.observability..*)")
-    public void withinNlPackage() {}
+    // Target CompetentNL application packages, excluding shared and observability infrastructure
+    @Pointcut("within(nl.uwv.cnl..*) && !within(nl.uwv.cnl.shared..*) && !within(nl.uwv.cnl..observability..*)")
+    public void withinNlPackage() {
+    }
 
     // Target Spring Stereotype components
     @Pointcut("within(@org.springframework.stereotype.Component *) || " +
@@ -44,13 +36,15 @@ public class OpenTelemetryTracingAspect {
             "within(@org.springframework.stereotype.Repository *) || " +
             "within(@org.springframework.stereotype.Controller *) || " +
             "within(@org.springframework.web.bind.annotation.RestController *)")
-    public void springStereotypeBeans() {}
+    public void springStereotypeBeans() {
+    }
 
     @Pointcut("execution(* equals(..)) || " +
             "execution(* hashCode()) || " +
             "execution(* toString()) || " +
             "execution(* canEqual(..))")
-    public void baseObjectMethods() {}
+    public void baseObjectMethods() {
+    }
 
     // Intercept all public executions matching both conditions
     @Around("withinNlPackage() && springStereotypeBeans() && execution(public * *(..)) && !baseObjectMethods()")

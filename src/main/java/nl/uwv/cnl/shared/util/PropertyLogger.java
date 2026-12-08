@@ -1,15 +1,15 @@
 package nl.uwv.cnl.shared.util;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.NonNull;
 import org.springframework.boot.context.event.ApplicationPreparedEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.env.*;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 /**
@@ -18,20 +18,37 @@ import java.util.stream.StreamSupport;
 @Slf4j
 public class PropertyLogger implements ApplicationListener<ApplicationPreparedEvent> {
 
-    private static final AtomicBoolean RUN_ONCE = new AtomicBoolean(false);
+    static final String ENABLED_PROPERTY = "cnl.startup.property-logger.enabled";
+
+    private static final List<String> SENSITIVE_KEYWORDS = List.of(
+            "password", "passwd", "pwd", "token", "authorization",
+            "secret", "key", "credential", "passphrase", "private",
+            "jwt", "bearer", "cert"
+    );
+
+    private final AtomicBoolean runOnce = new AtomicBoolean(false);
 
     @Override
     public void onApplicationEvent(@NonNull ApplicationPreparedEvent event) {
-        if (!RUN_ONCE.getAndSet(true)) {
-            logEnvironmentDetails(event.getApplicationContext().getEnvironment());
+        if (event.getApplicationContext().getParent() != null) {
+            return;
+        }
+        Environment env = event.getApplicationContext().getEnvironment();
+        if (!Boolean.TRUE.equals(env.getProperty(ENABLED_PROPERTY, Boolean.class, true))) {
+            return;
+        }
+        if (!runOnce.getAndSet(true)) {
+            logEnvironmentDetails(env);
         }
     }
 
     private void logEnvironmentDetails(Environment env) {
         log.info("====== Environment and configuration ======");
         logActiveProfiles(env);
-        logPropertySources(env);
-        logProperties(env);
+        if (env instanceof AbstractEnvironment abstractEnv) {
+            logPropertySources(abstractEnv);
+            logProperties(abstractEnv);
+        }
         log.info("===========================================");
     }
 
@@ -39,8 +56,8 @@ public class PropertyLogger implements ApplicationListener<ApplicationPreparedEv
         log.info("Active profiles: {}", Arrays.toString(env.getActiveProfiles()));
     }
 
-    private void logPropertySources(Environment env) {
-        MutablePropertySources sources = ((AbstractEnvironment) env).getPropertySources();
+    private void logPropertySources(AbstractEnvironment env) {
+        MutablePropertySources sources = env.getPropertySources();
         String[] sourceNames = sources.stream()
                 .filter(EnumerablePropertySource.class::isInstance)
                 .map(PropertySource::getName)
@@ -48,8 +65,8 @@ public class PropertyLogger implements ApplicationListener<ApplicationPreparedEv
         log.info("Property sources: {}", Arrays.toString(sourceNames));
     }
 
-    private void logProperties(Environment env) {
-        MutablePropertySources sources = ((AbstractEnvironment) env).getPropertySources();
+    private void logProperties(AbstractEnvironment env) {
+        MutablePropertySources sources = env.getPropertySources();
         StreamSupport.stream(sources.spliterator(), false)
                 .filter(EnumerablePropertySource.class::isInstance)
                 .map(ps -> ((EnumerablePropertySource<?>) ps).getPropertyNames())
@@ -61,12 +78,15 @@ public class PropertyLogger implements ApplicationListener<ApplicationPreparedEv
 
     private void logProperty(Environment env, String prop) {
         try {
-            boolean isSensitive = Stream.of("password", "token", "authorization", "secret")
-                    .anyMatch(keyword -> Strings.CI.contains(prop, keyword));
-            String value = isSensitive ? "*****" : env.getProperty(prop);
+            String value = isSensitiveProperty(prop) ? "*****" : env.getProperty(prop);
             log.info("{}={}", prop, value);
         } catch (Exception e) {
             log.warn("{} -> {}", prop, e.getMessage());
         }
+    }
+
+    static boolean isSensitiveProperty(String propertyName) {
+        String lower = propertyName.toLowerCase(Locale.ROOT);
+        return SENSITIVE_KEYWORDS.stream().anyMatch(lower::contains);
     }
 }

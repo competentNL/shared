@@ -22,10 +22,21 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
+          cache: 'maven'
           server-id: 'github'
           settings-path: ${{ runner.temp }}
 
+      - name: Set release version from Git tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          chmod +x mvnw
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "Setting Maven release version to ${VERSION}"
+          ./mvnw --batch-mode versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false
+
       - name: Build and Publish with Maven
-        run: mvn --batch-mode deploy -s ${{ runner.temp }}/settings.xml
+        run: |
+          chmod +x mvnw
+          ./mvnw --batch-mode deploy -s ${{ runner.temp }}/settings.xml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

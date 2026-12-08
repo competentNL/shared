@@ -1,4 +1,5 @@
 /.idea/
 target/
 *.class
-.mvn/
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
