@@ -1,0 +1,3 @@
+org.springframework.context.ApplicationListener=\
+nl.uwv.cnl.shared.util.GitInfoLogger,\
+nl.uwv.cnl.shared.util.PropertyLogger
