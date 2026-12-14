@@ -20,6 +20,4 @@ jobs:
           cache: 'maven'
 
       - name: Build and Verify with Maven
-        run: |
-          chmod +x mvnw
-          ./mvnw --batch-mode verify
+        run: mvn --batch-mode verify

@@ -109,6 +109,6 @@ To truncate oversized log messages before exporting to OpenTelemetry, configure 
 ./mvnw verify
 ```
 
-- **Pull requests** automatically run `./mvnw verify` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- **Pull requests** automatically run `mvn verify` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - **Pushes to `main`** publish a `-SNAPSHOT` build to GitHub Packages via [`.github/workflows/publish.yml`](.github/workflows/publish.yml).
-- **Release tags** matching `v*.*.*` (e.g. `git tag v1.0.0 && git push origin v1.0.0`) automatically set the Maven version to `1.0.0` and deploy the release artifact (with `-sources` and `-javadoc` JARs) to GitHub Packages.
+- **Release tags** matching `v*.*.*` (e.g. `git tag v1.0.2 && git push origin v1.0.2`) automatically set the Maven version to `1.0.2`, deploy the release artifact (with `-sources` and `-javadoc` JARs) to GitHub Packages, and bump `pom.xml` on `main` to the next `-SNAPSHOT` version (e.g. `1.0.3-SNAPSHOT`).
