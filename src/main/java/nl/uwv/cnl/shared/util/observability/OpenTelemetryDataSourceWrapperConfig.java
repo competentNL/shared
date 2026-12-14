@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Profile;
 
 import javax.sql.DataSource;
 
-@AutoConfiguration(afterName = "org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetryAutoConfiguration")
+@AutoConfiguration(afterName = "org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration")
 @Profile(Profiles.OBSERVABILITY)
 @ConditionalOnClass({DataSource.class, JdbcTelemetry.class, OpenTelemetry.class})
 @ConditionalOnProperty(prefix = "cnl.observability", name = "datasource-wrapping-enabled", havingValue = "true", matchIfMissing = true)

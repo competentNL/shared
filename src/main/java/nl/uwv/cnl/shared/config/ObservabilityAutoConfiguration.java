@@ -22,7 +22,10 @@ import org.springframework.core.env.Environment;
 /**
  * Auto-configuration for CompetentNL OpenTelemetry observability components.
  */
-@AutoConfiguration(afterName = "org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetryAutoConfiguration")
+@AutoConfiguration(afterName = {
+        "org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration",
+        "org.springframework.boot.opentelemetry.autoconfigure.logging.OpenTelemetryLoggingAutoConfiguration"
+})
 @EnableConfigurationProperties(CnlObservabilityProperties.class)
 public class ObservabilityAutoConfiguration {
 

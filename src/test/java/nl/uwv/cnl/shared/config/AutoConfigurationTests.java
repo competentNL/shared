@@ -16,6 +16,8 @@ import org.hibernate.jpa.boot.spi.IntegratorProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
+import org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration;
+import org.springframework.boot.opentelemetry.autoconfigure.logging.OpenTelemetryLoggingAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -190,6 +192,29 @@ class AutoConfigurationTests {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(InstallOpenTelemetryAppender.class);
                     assertThat(context).hasSingleBean(OpenTelemetryTracingAspect.class);
+                    assertThat(context).hasBean("openTelemetryDataSourcePostProcessor");
+
+                    DataSource ds = context.getBean("testDataSource", DataSource.class);
+                    assertThat(ds.getClass().getName()).contains("OpenTelemetryDataSource");
+                });
+    }
+
+    @Test
+    void installOpenTelemetryAppenderActiveWithSpringBootOpenTelemetrySdkAutoConfiguration() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        ObservabilityAutoConfiguration.class,
+                        OpenTelemetryDataSourceWrapperConfig.class,
+                        OpenTelemetrySdkAutoConfiguration.class,
+                        OpenTelemetryLoggingAutoConfiguration.class
+                ))
+                .withPropertyValues("spring.profiles.active=" + Profiles.OBSERVABILITY)
+                .withBean("testDataSource", DataSource.class, () -> mock(DataSource.class))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(OpenTelemetry.class);
+                    assertThat(context).hasSingleBean(InstallOpenTelemetryAppender.class);
+                    assertThat(context).doesNotHaveBean(OpenTelemetryTracingAspect.class);
                     assertThat(context).hasBean("openTelemetryDataSourcePostProcessor");
 
                     DataSource ds = context.getBean("testDataSource", DataSource.class);
