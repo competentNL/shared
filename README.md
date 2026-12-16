@@ -46,6 +46,17 @@ Add your GitHub credentials (a Personal Access Token with `read:packages`) to `~
 </dependencies>
 ```
 
+### Release
+
+To publish a new release to GitHub Packages, tag the code with a `v`-prefixed version that matches the version in `pom.xml` (without the `-SNAPSHOT` suffix) and push the tag. For example, if `pom.xml` specifies `<version>1.0.3-SNAPSHOT</version>`, create and push tag `v1.0.3`:
+
+```bash
+git tag v1.0.3
+git push origin v1.0.3
+```
+
+Pushing a `v*.*.*` tag triggers [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which builds and publishes the release artifact to GitHub Packages and bumps `pom.xml` on `main` to the next `-SNAPSHOT` version.
+
 ## Optional Dependencies & Auto-Configuration
 
 All feature-specific dependencies (`web`, `data-jpa`, `aspectjweaver`, `opentelemetry`) are declared `<optional>true</optional>`. Features automatically activate via Spring Boot auto-configuration only when the corresponding dependencies (and required profiles/properties) are present in the consuming application:
